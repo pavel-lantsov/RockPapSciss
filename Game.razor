@@ -1,0 +1,191 @@
+@page "/"
+@using System.Security.Cryptography
+@using System.Text
+@using Microsoft.AspNetCore.Components.Web
+
+<div class="container py-4" @onmouseup="StopDrag">
+	@if (!showSets)
+	{
+		<h1>Rock Paper Scissors</h1>
+		<button class="btn btn-success" @onclick="OpenSettings">
+			Settings
+		</button>
+		<p class="mt-3">
+			Computer move is locked. Hash: <code>@hash</code>
+		</p>
+		for (int i = 0; i < moves.Count; i++)
+		{
+			int moveIndex = i;
+			<button class="btn btn-success m-1"
+					disabled="@isRoundFinished"
+					@onclick="() => Play(moveIndex)">
+				@moves[moveIndex]
+			</button>
+		}
+		if (isRoundFinished)
+		{
+			<h2 class="mt-3">@resText</h2>
+			<p>Computer played: @moves[compMove]</p>
+			<p>Key: <code>@key</code></p>
+			<button class="btn btn-success" @onclick="StartRound">
+				Next round
+			</button>
+		}
+	}
+	else
+	{
+		<h1>Settings</h1>
+		<p>
+			Hold the handle and drag a move to change the order.
+			Each move beats the moves above it. The list is a circle.
+		</p>
+		for (int i = 0; i < moves.Count; i++)
+		{
+			int moveIndex = i;
+
+			<div class="d-flex align-items-center mb-2 p-2 border rounded @(dragIndex == moveIndex ? "border-success" : "")"
+				 @onmouseenter="(e) => Over(moveIndex, e)">
+				<span class="me-3 fs-4"
+					  style="cursor: grab; user-select: none"
+					  @onmousedown="() => Drag(moveIndex)"
+					  @onmousedown:preventDefault>
+					&#9776;
+				</span>
+				<input class="form-control"
+					   value="@moves[moveIndex]"
+					   @oninput="(e) => Rename(moveIndex, e)" />
+			</div>
+		}
+		<button class="btn btn-outline-success" @onclick="addMoves">
+			Add two moves
+		</button>
+		<button class="btn btn-outline-success" @onclick="RemoveMoves">
+			Remove two moves
+		</button>
+		<button class="btn btn-success" @onclick="CloseSettings">
+			Done
+		</button>
+	}
+</div>
+@code {
+	Random random = new Random();
+	string[] Names =
+	{
+		"Eclipse", "Solaris", "Obsidian", "Vortex", "Orion", "Nova",
+		"Genesis", "Phantom","Nemesis", "Hades", "Aether", "Onyx",
+		"Abyss", "Mirage", "Zenith", "Nebula","Hyperion", "Titan", "Enigma",
+		"Nocturne", "Umbra", "Solstice", "Elysium","Ragnarok", "Aphelion"
+	};
+	List<string> moves = new List<string> { "Rock", "Paper", "Scissors" };
+	bool showSets = false;
+	bool isRoundFinished = false;
+	int dragIndex = -1;
+	int compMove = 0;
+	string key = "";
+	string hash = "";
+	string resText = "";
+	protected override void OnInitialized()
+	{
+		StartRound();
+	}
+
+	void StartRound()
+	{
+		byte[] keyBytes;
+		byte[] moveBytes;
+
+		isRoundFinished = false;
+		resText = "";
+		compMove = random.Next(moves.Count);
+		key = Guid.NewGuid().ToString("N");
+		keyBytes = Encoding.UTF8.GetBytes(key);
+		moveBytes = Encoding.UTF8.GetBytes(moves[compMove]);
+		hash = Convert.ToHexString(HMACSHA256.HashData(keyBytes, moveBytes)).ToLower();
+	}
+
+	void Play(int playerMove)
+	{
+		int half;
+		int distance;
+
+		isRoundFinished = true;
+		if (playerMove == compMove)
+		{
+			resText = "DRAW";
+			return;
+		}
+		half = moves.Count / 2;
+		distance = (compMove - playerMove + moves.Count) % moves.Count;
+		if (distance <= half)
+			resText = "DEFEAT";
+		else
+			resText = "VICTORY";
+	}
+
+	void OpenSettings()
+	{
+		showSets = true;
+	}
+
+	void CloseSettings()
+	{
+		showSets = false;
+		dragIndex = -1;
+		StartRound();
+	}
+
+	void Rename(int index, ChangeEventArgs e)
+	{
+		moves[index] = e.Value.ToString();
+	}
+
+	void Drag(int index)
+	{
+		dragIndex = index;
+	}
+	void StopDrag()
+	{
+		dragIndex = -1;
+	}
+
+	void Over(int index, MouseEventArgs e)
+	{
+		string dragMove;
+
+		if (dragIndex == -1 || index == dragIndex)
+			return;
+		if (e.Buttons != 1)
+		{
+			dragIndex = -1;
+			return;
+		}
+		dragMove = moves[dragIndex];
+		moves.RemoveAt(dragIndex);
+		moves.Insert(index, dragMove);
+		dragIndex = index;
+	}
+
+	void addMoves()
+	{
+		string name;
+
+		if (moves.Count >= 25)
+			return;
+		for (int i = 0; i < 2; i++)
+		{
+			name = Names[random.Next(Names.Length)];
+			while (moves.Contains(name))
+				name = Names[random.Next(Names.Length)];
+			moves.Add(name);
+		}
+	}
+
+	void RemoveMoves()
+	{
+		if (moves.Count > 3)
+		{
+			moves.RemoveAt(moves.Count - 1);
+			moves.RemoveAt(moves.Count - 1);
+		}
+	}
+}
